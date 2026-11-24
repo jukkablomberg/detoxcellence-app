@@ -135,7 +135,9 @@ const BREACHES = [
   // deleted case was failing to.
   ["R12-eas-profiles", "an unknown top-level key is added to eas.json", (d) => editJson(d, "eas.json", (o) => { o.update = { production: { channel: "production" } }; })],
   ["R12-eas-profiles", "a comment key is added to a submit profile", (d) => editJson(d, "eas.json", (o) => { submitProfile(o)._gate = "a note eas-cli will reject"; })],
-  ["R12-eas-profiles", "an update channel is declared without expo-updates", (d) => editJson(d, "eas.json", (o) => { o.build.production.channel = "production"; })],
+  // [APPS-REDPROOF-STALE-PLANTS 2026-11-24] the instance ships expo-updates, so a channel alone is lawful here and the
+  // plant could only MISS; it now also removes expo-updates in the copy (the sibling apps' form of this case).
+  ["R12-eas-profiles", "an update channel is declared without expo-updates", (d) => { editJson(d, "eas.json", (o) => { o.build.production.channel = "production"; }); editJson(d, "package.json", (o) => { delete o.dependencies["expo-updates"]; }); }],
   // [BC-APP-V1 2026-10-01] An INSTANCE with a policy edge already carries a filled
   // firstScreenDisclosure (R13 demands it), so planting the edge alone cannot turn
   // the rule red there — the plant blanks the disclosure too, which is the breach
@@ -147,7 +149,9 @@ const BREACHES = [
   ["R14-eas-project-id", "venture.json carries a placeholder project id", (d) => editJson(d, "venture.json", (o) => { o.easProjectId = "TODO-paste-from-eas-init"; })],
   ["R15-play-target-api", "the Expo SDK is rolled back to 51", (d) => editJson(d, "package.json", (o) => { o.dependencies.expo = "51.0.28"; })],
   ["R15-play-target-api", "target API drops below the Play floor", (d) => editText(d, "app.config.ts", (s) => s.replace("targetSdkVersion: 36", "targetSdkVersion: 34"))],
-  ["R16-no-generic-claims", "app copy says non-toxic (the Scan front page)", (d) => editText(d, "app/(tabs)/(scan)/index.tsx", (s) => s.replace(">What's in your home?<", ">Is it non-toxic?<"))],
+  // [APPS-REDPROOF-STALE-PLANTS 2026-11-24] the Scan front page moved to (scan)/scan.tsx and its headline is now "Point at
+  // a product"; the old path crashed the run (ENOENT) before the control could run.
+  ["R16-no-generic-claims", "app copy says non-toxic (the Scan front page)", (d) => editText(d, "app/(tabs)/(scan)/scan.tsx", (s) => s.replace(">Point at a product<", ">Is it non-toxic?<"))],
   ["R16-no-generic-claims", "the store listing says Toxin Free (spaced, capitalised)", (d) => editJson(d, "store/listing.json", (o) => { o.promotionalText = `${o.promotionalText ?? ""} Toxin Free swaps.`; })],
   ["R16-no-generic-claims", "a bundled data row says chemical‑free (non-breaking hyphen)", (d) => editText(d, "src/data/exposures.json", (s) => s.replace('"DIY cleaning basics: vinegar and baking soda"', '"DIY chemical\u2011free cleaning basics"'))],
 ];
