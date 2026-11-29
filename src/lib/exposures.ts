@@ -56,10 +56,9 @@ export const studyUrl = (s: Study) => (s.doi ? `https://doi.org/${s.doi}` : s.pm
 export const CATEGORIES = ["Water", "Air", "Kitchen", "Plastics", "Food", "Personal Care", "Home", "Environment"] as const;
 /** [HOME-REFOCUS] the site's rooms, in its order — Water first, food last (Food supply is frozen). */
 export const ROOMS = ["Water", "Kitchen", "Living & bedrooms", "Attic, structure & air", "Bathroom & personal care", "Laundry & cleaning", "Outdoors & garden", "Food & drink"] as const;
-/** The site's /pfas-at-home rule (build.js PFAS_N): the name or the note names PFAS. */
-export const isPFAS = (r: { name: string; note?: string }) => /PFAS/.test(`${r.name} ${r.note ?? ""}`);
-/** The site's /older-homes hub: rows flagged by the record. */
-export const isOlderHome = (r: { older_home?: boolean }) => r.older_home === true;
+/** isPFAS (the site's /pfas-at-home rule) and isOlderHome (the /older-homes hub) live in ./score since
+ * [PORT-detoxcellence-exposure-app] 2026-11-29, so the pure entry kit (./entry-kit) and its Node test read the same rule. */
+export { isOlderHome, isPFAS } from "./score";
 
 /* ---------------- the live copy: bundled, then the last good refresh ---------------- */
 const CACHE_KEY = "detoxcellence.index.v1";

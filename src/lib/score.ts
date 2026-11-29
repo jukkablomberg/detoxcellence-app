@@ -40,3 +40,8 @@ export const hasSwap = (e: { swap: string }) => !!e.swap && e.swap !== "—";
 
 /** Highest burden first (lowest Detox Score), then name — the site's `sort=burden`. */
 export const burdenFirst = (a: { score: number; name: string }, b: { score: number; name: string }) => a.score - b.score || a.name.localeCompare(b.name);
+
+/** The site's /pfas-at-home rule (build.js PFAS_N): the name or the note names PFAS. */
+export const isPFAS = (r: { name: string; note?: string }) => /PFAS/.test(`${r.name} ${r.note ?? ""}`);
+/** The site's /older-homes hub: rows flagged by the record. */
+export const isOlderHome = (r: { older_home?: boolean }) => r.older_home === true;

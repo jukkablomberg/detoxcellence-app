@@ -1,12 +1,17 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Image, Pressable, Text, View } from "react-native";
-import { bySlug, EVIDENCE, hasSwap, INPUTS, isPFAS, useIndex, type Entry } from "../../../../src/lib/exposures";
+import { Image, Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { bySlug, entryUrl, EVIDENCE, hasSwap, INPUTS, isPFAS, useIndex, type Entry } from "../../../../src/lib/exposures";
 import { sisterLine } from "../../../../modules/health-camera/sister-lines";
 import { space, type, useTheme } from "../../../../src/lib/theme";
-import { openVermiculite, openWaterFilter, scanHome } from "../../../../src/lib/nav";
+import { openEntry, openRoom, openVermiculite, openWaterFilter, scanHome } from "../../../../src/lib/nav";
 import { Body, Button, Screen } from "../../../../src/ui/primitives";
-import { Card, Expander, ScoreFigure, StatTiles, VerdictPill, ZoneBar } from "../../../../src/ui/kit";
+import { ActionRow, Caption, Card, Expander, FeatureGrid, InfoCard, LinkRows, ScoreFigure, StatTiles, Thumb, VerdictPill, ZoneBar, useSurface } from "../../../../src/ui/kit";
+import { ExposureMark } from "../../../../src/ui/mark";
+import { CORRECT_ROWS, correctMail, features, provenanceLine, relatedFor, shareText } from "../../../../src/lib/entry-kit";
+import { shareRecord, ShareButton } from "../../../../src/studio/share";
+import { symbolName } from "../../../../src/studio/icons";
+import { useStudioTheme } from "../../../../src/lib/chrome";
 import { rowPhoto } from "../../../../src/lib/photos";
 import { readDone, toggleDone } from "../../../../src/lib/swaps-done";
 
@@ -24,6 +29,13 @@ import { readDone, toggleDone } from "../../../../src/lib/swaps-done";
  * zone bar 0–100 in the site's five bands; the three inputs as tiles; the evidence grade + study count (EWG teardown EH-1:
  * exposure, not just hazard); the swap with a Done tick (Detox Me DM-1); the note, studies and sources folded under
  * "Why this score" (closed by default).
+ * [PORT-detoxcellence-exposure-app] 2026-11-29 (opportunities/strategies/detoxcellence.md § 2026-11-26, cells PT-01 PT-04):
+ * the SaunaHash record anatomy in this skin — every entry gets a picture (the photo, else the exposure mark), an action
+ * row (Share · Swap done · <Room>), "In the Index" (six field facts), "More in <room>" (six others, highest burden
+ * first), "Help keep it right" (mailto rows, name + slug only) with the one provenance line, and the header share glyph.
+ * The share is the record's public page with ?s=app; its card is the site's og/exposures/<slug>.png. No study / DOI
+ * button (§ 8.7), no outcome or health words. Order: picture · score · actions · swap · guidance · special button ·
+ * In the Index · More in <room> · sister line · Why this score · Help keep it right · Scan another.
  */
 export default function ExposureScreen() {
   useIndex();
@@ -42,6 +54,12 @@ export default function ExposureScreen() {
 
 function EntryPage({ e }: { e: Entry }) {
   const t = useTheme();
+  const s = useSurface();
+  const studio = useStudioTheme();
+  const { doc, list } = useIndex();
+  const related = relatedFor(e, list);
+  const share = () => void shareRecord({ url: entryUrl(e.slug), title: e.name, text: shareText(e) });
+  const mail = (what: string) => () => void Linking.openURL(correctMail(e, what)).catch(() => {});
   const sister = sisterLine("detoxcellence", e.slug); // [HT-SISTER-LINES] the one sister app that reads the same thing
   const photo = rowPhoto(e.slug);
   const [done, setDone] = useState<string[]>([]);
@@ -50,8 +68,12 @@ function EntryPage({ e }: { e: Entry }) {
   const n = (e.studies ?? []).length;
   return (
     <Screen testID={`entry-${e.slug}`}>
-      <Stack.Screen options={{ title: e.room }} />
-      {photo != null ? <Image source={photo} style={{ width: "100%", height: 190, borderRadius: 20 }} resizeMode="cover" accessibilityIgnoresInvertColors testID="entry-photo" /> : null}
+      <Stack.Screen options={{ title: e.room, headerRight: () => <ShareButton theme={studio} label={`Share ${e.name}`} record={{ url: entryUrl(e.slug), title: e.name, text: shareText(e) }} /> }} />
+      {photo != null ? <Image source={photo} style={{ width: "100%", height: 190, borderRadius: 20 }} resizeMode="cover" accessibilityIgnoresInvertColors testID="entry-photo" /> : (
+        <View testID="entry-mark" style={{ height: 190, borderRadius: 20, backgroundColor: s.card, alignItems: "center", justifyContent: "center" }}>
+          <ExposureMark e={e} size={180} />
+        </View>
+      )}
 
       <Card testID="entry-score" style={{ gap: space.m }}>
         <View style={{ flexDirection: "row", gap: space.m, alignItems: "flex-start" }}>
@@ -65,6 +87,12 @@ function EntryPage({ e }: { e: Entry }) {
         <StatTiles items={INPUTS.map(([k, label]) => ({ label: { hazard: "Hazard", exposure: "Exposure", persistence: "Persistence" }[k], value: `${e[k]}/10` }))} />
         <Text style={type.body(13, t.muted)}>{`${EVIDENCE[e.evidence][0].toUpperCase()}${EVIDENCE[e.evidence].slice(1)} evidence${n ? ` · ${n} ${n === 1 ? "study" : "studies"}` : ""}`}</Text>
       </Card>
+
+      <ActionRow items={[
+        { icon: symbolName("share"), label: "Share", onPress: share, primary: true, testID: "act-share" },
+        ...(hasSwap(e) ? [{ icon: symbolName("checked"), label: isDone ? "Done ✓" : "Swap done", on: isDone, onPress: async () => setDone(await toggleDone(e.slug)), testID: "act-done" }] : []),
+        { icon: symbolName("home"), label: e.room, onPress: () => openRoom(e.room), testID: "act-room" },
+      ]} />
 
       {hasSwap(e) ? (
         <Card testID="entry-swap" style={{ backgroundColor: t.link }}>
@@ -96,6 +124,25 @@ function EntryPage({ e }: { e: Entry }) {
         <Button title="Is my filter certified?" onPress={openWaterFilter} testID="entry-filter" />
       ) : null}
 
+      <InfoCard title="In the Index" testID="entry-features">
+        <FeatureGrid items={features(e)} />
+      </InfoCard>
+
+      {related.length ? (
+        <View testID="entry-related" style={{ gap: space.s }}>
+          <Caption>{`More in ${e.room}`}</Caption>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.m, paddingRight: space.l }}>
+            {related.map((x) => (
+              <Pressable key={x.slug} testID={`related-${x.slug}`} onPress={() => openEntry(x.slug)} accessibilityRole="button" accessibilityLabel={`${x.name}, Detox Score ${x.score}, ${x.band}`} style={({ pressed }) => ({ width: 150, backgroundColor: s.card, borderRadius: 20, padding: space.m, gap: space.s, opacity: pressed ? 0.85 : 1 })}>
+                {rowPhoto(x.slug) != null ? <Thumb photo={rowPhoto(x.slug)} score={x.score} band={x.band} size={40} /> : <ExposureMark e={x} size={40} score={false} />}
+                <Text style={type.strong(14, t.ink)} numberOfLines={1}>{x.name}</Text>
+                <VerdictPill band={x.band} score={x.score} small />
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
       {sister ? (
         <View testID="sister-line"><Body muted size={14}>{sister.text}</Body></View>
       ) : null}
@@ -112,6 +159,11 @@ function EntryPage({ e }: { e: Entry }) {
           <Text key={`s${i}`} style={type.body(13, t.muted)}>{so.name}</Text>
         ))}
       </Expander>
+
+      <InfoCard title="Help keep it right" testID="entry-correct">
+        <LinkRows rows={CORRECT_ROWS.map(([label, what]) => ({ label, onPress: mail(what), testID: `correct-${what.replace(/ /g, "-")}` }))} />
+        <Text style={type.body(12, t.muted)}>{provenanceLine(doc)}</Text>
+      </InfoCard>
 
       <Button title="Scan another" kind="secondary" onPress={() => scanHome(true)} testID="scan-another" />
     </Screen>

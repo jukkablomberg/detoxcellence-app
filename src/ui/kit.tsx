@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Circle } from "react-native-svg";
+import { SymbolView } from "expo-symbols";
 import type { BandLabel } from "../lib/exposures";
 import { fonts, palettes, radius, space, type, useScheme, useTheme, FIXED, type Palette } from "../lib/theme";
 
@@ -249,6 +250,77 @@ export function useAutoAdvance(index: number, onAnswer: (i: number) => void) {
   return { picked, pick };
 }
 
+/* ───────────── [PORT-detoxcellence-exposure-app] 2026-11-29 — the record page's parts, ported (not copied) from SaunaHash
+   src/ui/kit.tsx @ 9a86d7c (:214–330): same props, Detoxcellence tokens (useSurface, type.*, space.*, t.link / t.muted),
+   icons through src/studio/icons.ts symbolName + expo-symbols. No SaunaHash palette, ember, scene or font. ───────────── */
+
+type Sym = { ios: string; android: string; web: string };
+
+/** A dim section caption (APP-STANDARD § 8.5). */
+export function Caption({ children }: { children: ReactNode }) {
+  const t = useTheme();
+  return <Text accessibilityRole="header" style={[type.label(t.muted), { marginTop: space.s }]}>{children}</Text>;
+}
+
+/** A row of round labelled actions under the score card (Share · Swap done · <Room>); `primary` fills with the accent. */
+export function ActionRow({ items }: { items: { icon: Sym; label: string; onPress: () => void; on?: boolean; primary?: boolean; testID?: string }[] }) {
+  const s = useSurface();
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-around", gap: space.s }}>
+      {items.map((a) => (
+        <Pressable key={a.label} testID={a.testID} onPress={a.onPress} accessibilityRole="button" accessibilityLabel={a.label} accessibilityState={a.on != null ? { selected: a.on } : undefined} hitSlop={4} style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 6, minHeight: 48, opacity: pressed ? 0.75 : 1 })}>
+          <View style={[styles.action, { backgroundColor: s.card }, a.primary ? { backgroundColor: s.t.link } : null, a.on && !a.primary ? { backgroundColor: s.t.link } : null]}>
+            <SymbolView name={a.icon as never} size={22} tintColor={a.primary || a.on ? s.t.onLink : s.t.ink} />
+          </View>
+          <Text style={[type.strong(12.5, s.t.ink), { textAlign: "center" }]} numberOfLines={2}>{a.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** A section card with an optional caption inside, then the content. */
+export function InfoCard({ title, children, testID }: { title?: string; children: ReactNode; testID?: string }) {
+  const s = useSurface();
+  return (
+    <View testID={testID} style={{ backgroundColor: s.card, borderRadius: 20, padding: space.l, gap: space.s }}>
+      {title ? <Text style={[type.label(s.t.muted), { marginBottom: 2 }]}>{title}</Text> : null}
+      {children}
+    </View>
+  );
+}
+
+/** Yes / – tiles, two per row: a yes in the ink with a ✓ on the sunk ground, a no in the muted tone with "–". */
+export function FeatureGrid({ items }: { items: { label: string; yes: boolean; icon?: Sym }[] }) {
+  const s = useSurface();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {items.map((f) => (
+        <View key={f.label} style={[styles.feature, { backgroundColor: f.yes ? s.sunk : "transparent", borderColor: s.sunk }]} accessible accessibilityLabel={`${f.label}: ${f.yes ? "yes" : "no"}`}>
+          {f.icon ? <SymbolView name={f.icon as never} size={18} tintColor={f.yes ? s.t.ink : s.t.muted} /> : null}
+          <Text style={[type.body(13.5, f.yes ? s.t.ink : s.t.muted), { lineHeight: 18, flexShrink: 1 }]} numberOfLines={2}>{f.label}</Text>
+          <Text style={[type.strong(14, f.yes ? s.t.link : s.t.muted), { marginLeft: "auto" }]}>{f.yes ? "✓" : "–"}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Rows that open the reader's mail app to our inbox — the only feedback path; no public reviews. */
+export function LinkRows({ rows }: { rows: { label: string; onPress: () => void; testID?: string }[] }) {
+  const s = useSurface();
+  return (
+    <View>
+      {rows.map((r, i) => (
+        <Pressable key={r.label} testID={r.testID} onPress={r.onPress} accessibilityRole="button" style={({ pressed }) => [styles.linkRow, i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: s.t.border } : null, pressed ? { opacity: 0.7 } : null]}>
+          <Text style={[type.body(15.5, s.t.ink), { flex: 1 }]}>{r.label}</Text>
+          <Text style={type.strong(16, s.t.muted)}>›</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m, minHeight: 56 },
   pill: { alignSelf: "flex-start", borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
@@ -256,4 +328,7 @@ const styles = StyleSheet.create({
   pillText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 19, color: FIXED.onDark, fontVariant: ["tabular-nums"] },
   track: { height: 14, flexDirection: "row", marginTop: 8 },
   marker: { position: "absolute", top: -6, width: 26, height: 26, marginLeft: -13, borderRadius: 13, borderWidth: 5 },
+  action: { width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center" },
+  feature: { flexBasis: "47%", flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 11, minHeight: 48, borderRadius: 14, borderWidth: 1 },
+  linkRow: { flexDirection: "row", alignItems: "center", paddingVertical: 13, minHeight: 48 },
 });
