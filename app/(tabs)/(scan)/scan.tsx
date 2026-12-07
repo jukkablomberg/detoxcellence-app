@@ -5,7 +5,7 @@ import { ActivityIndicator, BackHandler, Image, Platform, Pressable, StyleSheet,
 import { available, classify, discard, labelPhoto, prepare } from "../../../modules/health-camera";
 import type { Scored } from "../../../modules/health-camera/core";
 import { bySlug, search, useIndex, type Entry } from "../../../src/lib/exposures";
-import { LENS, offer, roomCheck, type Candidate } from "../../../src/lib/lens";
+import { ARRIVAL_LABEL, LENS, arrivalCheck, noStudyLine, offer, roomCheck, type Candidate } from "../../../src/lib/lens";
 import { openEntry } from "../../../src/lib/nav";
 import { readScans, recordScan, type ScanRecord } from "../../../src/lib/scan";
 import { DEMO_PHOTO, DEMO_RESULT } from "../../../src/lib/scan-demo";
@@ -23,16 +23,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
  * (/exposure/<slug>). Where the row depends on it (coating, use, contents, organic or conventional) one follow-up tap.
  * ROOM CHECK: one photo of a room or a shelf → what the camera may have seen, as Index rows ordered by Detox Score →
  * the top swap. No room score. The photo is classified on the phone and deleted at once — nothing stored or sent.
+ * [DX-ARRIVAL-CHECK] 2026-12-07: the result ends in two lists — worth swapping, fine as it is (src/lib/lens.ts
+ * splitRoom: the Index's best band or no swap) — and "New kitchen" (a rental, a new home, a holiday let) runs the same
+ * camera pass, then a tick list of the arrival rows the camera missed; a ticked row joins the two lists. Ticks live in
+ * this screen's state only: never stored, never sent (row dx-room open).
  * Web export: no camera model — the target shows one real result (a CC0 photo classified by the same engine).
  */
-type Purpose = "item" | "room";
+type Purpose = "item" | "room" | "arrival";
 type Mode =
   | { k: "home" }
   | { k: "camera"; purpose: Purpose }
   | { k: "working" }
   | { k: "pick"; offTopic: Candidate | null; picks: Candidate[] }
   | { k: "ask"; c: Candidate }
-  | { k: "room"; seen: { label: string; name: string; entry: Entry }[]; top: { label: string; name: string; entry: Entry } | null };
+  | { k: "room"; arrival: boolean; ranked: Scored[]; ticked: string[] };
 
 export default function ScanScreen() {
   const t = useTheme();
@@ -116,7 +120,7 @@ export default function ScanScreen() {
   }
 
   function showResult(purpose: Purpose, ranked: Scored[]) {
-    if (purpose === "room") setMode({ k: "room", ...roomCheck(ranked, bySlug) });
+    if (purpose !== "item") setMode({ k: "room", arrival: purpose === "arrival", ranked, ticked: [] });
     else setMode({ k: "pick", ...offer(ranked) });
   }
 
@@ -158,11 +162,11 @@ export default function ScanScreen() {
         <CameraView ref={cam} style={{ flex: 1 }} facing="back" onCameraReady={() => setReady(true)} />
         <View style={[styles.camBar, { paddingBottom: insets.bottom + 20 + (Platform.OS === "ios" ? 60 : 0) }]}>
           <Text style={[type.body(14, FIXED.onDark), { textAlign: "center" }]}>
-            {purpose === "room" ? "Whole shelf in frame" : "One product, fill the frame"}
+            {purpose !== "item" ? "Whole shelf in frame" : "One product, fill the frame"}
           </Text>
           <View style={{ flexDirection: "row", gap: space.m, marginTop: space.m }}>
             <View style={{ flex: 1 }}><Button title="Cancel" kind="secondary" onPress={home} testID="camera-cancel" /></View>
-            <View style={{ flex: 2 }}><Button title={ready ? (purpose === "room" ? "Check the room" : "Scan") : "Starting camera…"} disabled={!ready} onPress={() => void shoot(purpose)} /></View>
+            <View style={{ flex: 2 }}><Button title={ready ? (purpose !== "item" ? "Check the room" : "Scan") : "Starting camera…"} disabled={!ready} onPress={() => void shoot(purpose)} /></View>
           </View>
         </View>
       </View>
@@ -208,34 +212,45 @@ export default function ScanScreen() {
         </View>
       ) : null}
 
-      {mode.k === "room" ? (
-        <View style={{ gap: space.s }} testID="room-result">
-          <Heading size={22}>Seen in the room</Heading>
-          {mode.top ? (
-            <Tile style={{ backgroundColor: t.link }} testID="room-top-swap" onPress={() => openEntry(mode.top!.entry.slug)} label={`Top swap: ${mode.top.entry.swap}`}>
-              <Text style={type.label(t.onLink)}>Top swap · {mode.top.entry.name}</Text>
-              <Text style={type.strong(17, t.onLink)}>{mode.top.entry.swap}</Text>
-            </Tile>
-          ) : null}
-          {mode.seen.map((x) => (
-            <Pressable key={x.entry.slug} testID={`room-${x.entry.slug}`} onPress={() => openEntry(x.entry.slug)} accessibilityRole="button" style={({ pressed }) => [styles.row, { backgroundColor: surf.card, opacity: pressed ? 0.8 : 1 }]}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={type.strong(16, t.ink)}>{x.entry.name}</Text>
-                <Body muted size={12}>{x.name.toLowerCase()}</Body>
+      {mode.k === "room" ? (() => {
+        const r = roomResult(mode.ranked, mode.arrival, mode.ticked);
+        const tick = (slug: string) => setMode({ ...mode, ticked: mode.ticked.includes(slug) ? mode.ticked.filter((x) => x !== slug) : [...mode.ticked, slug] });
+        return (
+          <View style={{ gap: space.s }} testID="room-result">
+            {r.top ? (
+              <Tile style={{ backgroundColor: t.link }} testID="room-top-swap" onPress={() => openEntry(r.top!.entry.slug)} label={`Top swap: ${r.top.entry.swap}`}>
+                <Text style={type.label(t.onLink)}>Top swap · {r.top.entry.name}</Text>
+                <Text style={type.strong(17, t.onLink)}>{r.top.entry.swap}</Text>
+              </Tile>
+            ) : null}
+            {r.worth.length ? <SectionTitle>Worth swapping</SectionTitle> : null}
+            <View style={{ gap: space.s }} testID="list-worth">
+              {r.worth.map((x) => <RoomRow key={x.entry.slug} x={x} />)}
+            </View>
+            {r.fine.length ? <SectionTitle>Fine as it is</SectionTitle> : null}
+            <View style={{ gap: space.s }} testID="list-fine">
+              {r.fine.map((x) => <RoomRow key={x.entry.slug} x={x} />)}
+            </View>
+            {r.seen.length === 0 && !mode.arrival ? <Body muted>No match.</Body> : null}
+            {mode.arrival && r.missed.length ? (
+              <View style={{ gap: space.s }} testID="arrival-list">
+                <SectionTitle>Also here?</SectionTitle>
+                {r.missed.map((e) => <TickRow key={e.slug} entry={e} on={mode.ticked.includes(e.slug)} onPress={() => tick(e.slug)} />)}
               </View>
-              <BandPill band={x.entry.band} score={x.entry.score} />
-            </Pressable>
-          ))}
-          {mode.seen.length === 0 ? <Body muted>No match.</Body> : null}
-          <Button title="Check another room" kind="secondary" onPress={() => (available ? void openCamera("room") : home())} />
-        </View>
-      ) : null}
+            ) : null}
+            <Button title="Check another room" kind="secondary" onPress={() => (available ? void openCamera(mode.arrival ? "arrival" : "room") : home())} />
+          </View>
+        );
+      })() : null}
 
       {mode.k === "home" ? (
         <View style={{ gap: space.m }}>
           <ScanTarget demo={!available} onPress={() => (available ? void openCamera("item") : showResult("item", DEMO_RESULT))} />
           {error ? <Body>{error}</Body> : null}
-          <Button title="Room check" kind="secondary" testID="room-check" onPress={() => (available ? void openCamera("room") : showResult("room", DEMO_RESULT))} />
+          <View style={{ flexDirection: "row", gap: space.m }}>
+            <View style={{ flex: 1 }}><Button title="Room check" kind="secondary" testID="room-check" onPress={() => (available ? void openCamera("room") : showResult("room", DEMO_RESULT))} /></View>
+            <View style={{ flex: 1 }}><Button title="New kitchen" kind="secondary" testID="arrival-check" onPress={() => (available ? void openCamera("arrival") : showResult("arrival", DEMO_RESULT))} /></View>
+          </View>
         </View>
       ) : null}
 
@@ -307,6 +322,46 @@ function ScanTarget({ demo, onPress }: { demo: boolean; onPress: () => void }) {
   );
 }
 
+type Seen = { label: string; name: string; entry: Entry };
+/** The room result for the screen. An arrival row missing from a refreshed Index drops the tick list, never the result. */
+function roomResult(ranked: Scored[], arrival: boolean, ticked: string[]): { seen: Seen[]; worth: Seen[]; fine: Seen[]; top: Seen | null; missed: Entry[] } {
+  if (arrival) {
+    try {
+      return arrivalCheck(ranked, bySlug, ticked);
+    } catch { /* the bundled Index holds every arrival row (scripts/lens.test.mjs); a refreshed copy might not */ }
+  }
+  return { ...roomCheck(ranked, bySlug), missed: [] };
+}
+
+function RoomRow({ x }: { x: Seen }) {
+  const t = useTheme();
+  const surf = useSurface();
+  const sub = [x.label === ARRIVAL_LABEL ? null : x.name.toLowerCase(), noStudyLine(x.entry)].filter(Boolean).join(" · ");
+  return (
+    <Pressable testID={`room-${x.entry.slug}`} onPress={() => openEntry(x.entry.slug)} accessibilityRole="button" style={({ pressed }) => [styles.row, { backgroundColor: surf.card, opacity: pressed ? 0.8 : 1 }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={type.strong(16, t.ink)}>{x.entry.name}</Text>
+        {sub ? <Body muted size={12}>{sub}</Body> : null}
+      </View>
+      <BandPill band={x.entry.band} score={x.entry.score} />
+    </Pressable>
+  );
+}
+
+/** One arrival row the camera missed: a tap ticks it into the lists above (screen state only). */
+function TickRow({ entry, on, onPress }: { entry: Entry; on: boolean; onPress: () => void }) {
+  const t = useTheme();
+  const surf = useSurface();
+  return (
+    <Pressable testID={`tick-${entry.slug}`} onPress={onPress} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={entry.name} style={({ pressed }) => [styles.row, { backgroundColor: surf.card, opacity: pressed ? 0.8 : 1 }]}>
+      <View style={[styles.box, { borderColor: on ? t.link : t.muted, backgroundColor: on ? t.link : "transparent" }]}>
+        {on ? <Text style={type.strong(14, t.onLink)}>✓</Text> : null}
+      </View>
+      <Text style={[type.strong(15, t.ink), { flex: 1 }]}>{entry.name}</Text>
+    </Pressable>
+  );
+}
+
 function BackToScan({ onPress, color }: { onPress: () => void; color: string }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Back to Scan" hitSlop={12} testID="scan-back" style={{ paddingLeft: 8, paddingRight: 8, minHeight: 44, justifyContent: "center" }}>
@@ -336,6 +391,7 @@ const styles = StyleSheet.create({
   camBar: { position: "absolute", left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: Platform.OS === "ios" ? 32 : 20, backgroundColor: "rgba(0,0,0,0.55)" },
   chip: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius.card, padding: 8, paddingRight: 16, minHeight: 56 },
   chipImg: { width: 56, height: 56, borderRadius: 10 },
+  box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", alignItems: "center", gap: space.m, borderRadius: radius.card, padding: space.l, minHeight: 52 },
   target: { width: "100%", minHeight: 300, alignItems: "flex-start", borderRadius: radius.card, borderWidth: 2, borderStyle: "dashed", padding: space.l, overflow: "hidden" },
   targetCta: { borderRadius: radius.card, paddingVertical: 14, paddingHorizontal: 22, marginTop: space.m, alignSelf: "stretch", alignItems: "center" },
