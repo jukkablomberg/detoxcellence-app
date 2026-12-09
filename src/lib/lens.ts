@@ -1,7 +1,7 @@
 import lensFile from "../data/lens-detoxcellence.json";
 import labelsFile from "../../modules/health-camera/labels.json";
 import type { Scored } from "../../modules/health-camera/core";
-import { band, burdenFirst, EVIDENCE, hasSwap } from "./score";
+import { band, burdenFirst, hasSwap } from "./score";
 
 /**
  * The Detox lens (HEALTH-TRIO-DAY C2): engine label → Exposure Index row(s). Pure — no React Native — so the scan
@@ -106,7 +106,3 @@ export function arrivalCheck<E extends { slug: string; score: number; name: stri
   const { worth, fine } = splitRoom(seen);
   return { seen, worth, fine, top: worth[0] ?? null, missed };
 }
-
-/** The entry page's evidence line for a rating that cites no study ("Emerging evidence"), else null. */
-export const noStudyLine = (e: { evidence: number; studies?: unknown[] }) =>
-  e.studies?.length || !EVIDENCE[e.evidence] ? null : `${EVIDENCE[e.evidence].charAt(0).toUpperCase()}${EVIDENCE[e.evidence].slice(1)} evidence`;

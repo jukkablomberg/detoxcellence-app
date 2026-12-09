@@ -1,7 +1,8 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, Text, View } from "react-native";
-import { bySlug, entryUrl, EVIDENCE, hasSwap, INPUTS, isPFAS, useIndex, type Entry } from "../../../../src/lib/exposures";
+import { bySlug, entryUrl, hasSwap, INPUTS, isPFAS, useIndex, type Entry } from "../../../../src/lib/exposures";
+import { sourceLine } from "../../../../src/lib/source-line";
 import { sisterLine } from "../../../../modules/health-camera/sister-lines";
 import { space, type, useTheme } from "../../../../src/lib/theme";
 import { openEntry, openRoom, openVermiculite, openWaterFilter, scanHome } from "../../../../src/lib/nav";
@@ -65,7 +66,6 @@ function EntryPage({ e }: { e: Entry }) {
   const [done, setDone] = useState<string[]>([]);
   useEffect(() => void readDone().then(setDone), []);
   const isDone = done.includes(e.slug);
-  const n = (e.studies ?? []).length;
   return (
     <Screen testID={`entry-${e.slug}`}>
       <Stack.Screen options={{ title: e.room, headerRight: () => <ShareButton theme={studio} label={`Share ${e.name}`} record={{ url: entryUrl(e.slug), title: e.name, text: shareText(e) }} /> }} />
@@ -85,7 +85,8 @@ function EntryPage({ e }: { e: Entry }) {
         </View>
         <ZoneBar score={e.score} band={e.band} />
         <StatTiles items={INPUTS.map(([k, label]) => ({ label: { hazard: "Hazard", exposure: "Exposure", persistence: "Persistence" }[k], value: `${e[k]}/10` }))} />
-        <Text style={type.body(13, t.muted)}>{`${EVIDENCE[e.evidence][0].toUpperCase()}${EVIDENCE[e.evidence].slice(1)} evidence${n ? ` · ${n} ${n === 1 ? "study" : "studies"}` : ""}`}</Text>
+        {/* [TRIO-LENS-SOURCE-LINE] the evidence word + the first cited study and its read date (src/lib/source-line.ts) */}
+        <Text style={type.body(13, t.muted)} selectable testID="source-line">{sourceLine(e, { count: true })}</Text>
       </Card>
 
       <ActionRow items={[

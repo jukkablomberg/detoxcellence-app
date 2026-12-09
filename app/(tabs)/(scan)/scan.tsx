@@ -5,7 +5,8 @@ import { ActivityIndicator, BackHandler, Image, Platform, Pressable, StyleSheet,
 import { available, classify, discard, labelPhoto, prepare } from "../../../modules/health-camera";
 import type { Scored } from "../../../modules/health-camera/core";
 import { bySlug, search, useIndex, type Entry } from "../../../src/lib/exposures";
-import { ARRIVAL_LABEL, LENS, arrivalCheck, noStudyLine, offer, roomCheck, type Candidate } from "../../../src/lib/lens";
+import { ARRIVAL_LABEL, LENS, arrivalCheck, offer, roomCheck, type Candidate } from "../../../src/lib/lens";
+import { sourceLine } from "../../../src/lib/source-line";
 import { openEntry } from "../../../src/lib/nav";
 import { readScans, recordScan, type ScanRecord } from "../../../src/lib/scan";
 import { DEMO_PHOTO, DEMO_RESULT } from "../../../src/lib/scan-demo";
@@ -336,12 +337,14 @@ function roomResult(ranked: Scored[], arrival: boolean, ticked: string[]): { see
 function RoomRow({ x }: { x: Seen }) {
   const t = useTheme();
   const surf = useSurface();
-  const sub = [x.label === ARRIVAL_LABEL ? null : x.name.toLowerCase(), noStudyLine(x.entry)].filter(Boolean).join(" · ");
+  const sub = x.label === ARRIVAL_LABEL ? null : x.name.toLowerCase();
   return (
     <Pressable testID={`room-${x.entry.slug}`} onPress={() => openEntry(x.entry.slug)} accessibilityRole="button" style={({ pressed }) => [styles.row, { backgroundColor: surf.card, opacity: pressed ? 0.8 : 1 }]}>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={type.strong(16, t.ink)}>{x.entry.name}</Text>
         {sub ? <Body muted size={12}>{sub}</Body> : null}
+        {/* [TRIO-LENS-SOURCE-LINE] every room row: the evidence word + its first cited study and read date */}
+        <Text style={type.body(12, t.muted)} testID={`source-line-${x.entry.slug}`}>{sourceLine(x.entry)}</Text>
       </View>
       <BandPill band={x.entry.band} score={x.entry.score} />
     </Pressable>

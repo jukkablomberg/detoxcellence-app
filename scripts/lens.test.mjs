@@ -12,7 +12,8 @@ import { register } from "node:module";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
 register(pathToFileURL(resolve(here, "ts-resolve-hook.mjs")));
-const { LENS, offer, roomCheck, rowsFor, splitRoom, isFine, BEST_BAND, ARRIVAL_SLUGS, arrivalRows, arrivalCheck, noStudyLine } = await import(pathToFileURL(resolve(root, "src/lib/lens.ts")).href);
+const { LENS, offer, roomCheck, rowsFor, splitRoom, isFine, BEST_BAND, ARRIVAL_SLUGS, arrivalRows, arrivalCheck } = await import(pathToFileURL(resolve(root, "src/lib/lens.ts")).href);
+const { sourceLine } = await import(pathToFileURL(resolve(root, "src/lib/source-line.ts")).href);
 const { scoreItem, slugify, band } = await import(pathToFileURL(resolve(root, "src/lib/score.ts")).href);
 const labels = JSON.parse(readFileSync(resolve(root, "modules/health-camera/labels.json"), "utf8")).labels;
 const rows = JSON.parse(readFileSync(resolve(root, "src/data/exposures.json"), "utf8")).rows.map((r) => ({ ...r, slug: slugify(r.name), score: scoreItem(r) }));
@@ -90,10 +91,10 @@ test("arrival on the demo photo: the tick list is what the camera missed; ticked
   assert.ok(two.fine.some((x) => x.entry.slug === "cast-iron-cookware"));
   assert.equal(two.missed.length, 11);
 });
-test("a rating with no cited study prints its evidence word as the entry page does", () => {
-  assert.equal(noStudyLine(bySlug("glass-food-storage")), "Strong evidence");
-  assert.equal(noStudyLine(bySlug("ceramic-coated-nonstick-pans")), "Emerging evidence");
-  assert.equal(noStudyLine(bySlug("nonstick-ptfe-cookware")), null);
+test("a rating with no cited study prints its evidence word and says so in plain words (src/lib/source-line.ts)", () => {
+  assert.equal(sourceLine(bySlug("glass-food-storage")), "Strong evidence · no study cited");
+  assert.equal(sourceLine(bySlug("ceramic-coated-nonstick-pans")), "Emerging evidence · no study cited");
+  assert.match(sourceLine(bySlug("nonstick-ptfe-cookware")), /^\w+ evidence · doi:10\./);
 });
 test("nothing leaves the phone: the lens and the scan screen make no request and store no room record or tick", () => {
   const lens = readFileSync(resolve(root, "src/lib/lens.ts"), "utf8");
