@@ -218,12 +218,7 @@ export default function ScanScreen() {
         const tick = (slug: string) => setMode({ ...mode, ticked: mode.ticked.includes(slug) ? mode.ticked.filter((x) => x !== slug) : [...mode.ticked, slug] });
         return (
           <View style={{ gap: space.s }} testID="room-result">
-            {r.top ? (
-              <Tile style={{ backgroundColor: t.link }} testID="room-top-swap" onPress={() => openEntry(r.top!.entry.slug)} label={`Top swap: ${r.top.entry.swap}`}>
-                <Text style={type.label(t.onLink)}>Top swap · {r.top.entry.name}</Text>
-                <Text style={type.strong(17, t.onLink)}>{r.top.entry.swap}</Text>
-              </Tile>
-            ) : null}
+            {/* [DX-PREVIEW-OTA-CUTS] cut 3 (Jukka dx-arrival-cuts: all, 12-07): no "Top swap" banner — it repeated the first "Worth swapping" row */}
             {r.worth.length ? <SectionTitle>Worth swapping</SectionTitle> : null}
             <View style={{ gap: space.s }} testID="list-worth">
               {r.worth.map((x) => <RoomRow key={x.entry.slug} x={x} />)}
@@ -255,7 +250,8 @@ export default function ScanScreen() {
         </View>
       ) : null}
 
-      {mode.k === "pick" || mode.k === "room" ? (
+      {/* [DX-PREVIEW-OTA-CUTS] cut 2: the room result has one action ("Check another room"); search stays on the "Is it…" pick only */}
+      {mode.k === "pick" ? (
         <View style={{ gap: space.s }}>
           <TextInput
             testID="scan-search"

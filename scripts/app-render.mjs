@@ -30,6 +30,7 @@ register(pathToFileURL(path.join(here, "ts-resolve-hook.mjs")));
 const { scoreItem, slugify } = await import(pathToFileURL(path.join(here, "../src/lib/score.ts")).href);
 const { rowsFor } = await import(pathToFileURL(path.join(here, "../src/lib/lens.ts")).href);
 const { scoreQuiz, QUESTIONS } = await import(pathToFileURL(path.join(here, "../src/lib/quiz.ts")).href);
+const { INTRO_FLAG_KEY, INTRO_SEEN } = await import(pathToFileURL(path.join(here, "../src/studio/intro.ts")).href);
 const rows = JSON.parse(fs.readFileSync(path.join(here, "../src/data/exposures.json"), "utf8")).rows;
 
 const [root, out] = process.argv.slice(2);
@@ -45,6 +46,8 @@ await new Promise((r) => server.once("listening", r));
 const BASE = `http://localhost:${server.address().port}`;
 const browser = await launchChromium();
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+// the first-use intro is shown once per install; the checks read the app behind it (AsyncStorage on web = localStorage)
+await page.addInitScript(({ k, v }) => { try { localStorage.setItem(k, v); } catch { /* storage refused */ } }, { k: INTRO_FLAG_KEY, v: INTRO_SEEN });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error" && !/detoxcellence\.com|ERR_FAILED|Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
@@ -140,7 +143,9 @@ await tid("room-result").waitFor({ timeout: 10000 });
 await page.screenshot({ path: `${out}/0d-room.png`, fullPage: true });
 facts.room = await page.locator('[data-testid^="room-"]:visible').evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")).filter((id) => !["room-result", "room-top-swap", "room-check"].includes(id)).map((id) => id.slice(5)));
 await step("roomOrderedByBurden", () => { const sc = facts.room.map((s) => scoreItem(rows.find((r) => slugify(r.name) === s))); return sc.length >= 2 && sc.every((v, i) => i === 0 || sc[i - 1] <= v); });
-await step("roomTopSwap", async () => (await tid("room-top-swap").count()) === 1);
+// [DX-PREVIEW-OTA-CUTS] cuts 2 + 3: no Top swap banner, no search field; one action
+await step("roomNoTopSwap", async () => (await tid("room-top-swap").count()) === 0 && (await vis("Top swap").count()) === 0);
+await step("roomOneAction", async () => (await tid("scan-search").count()) === 0 && (await page.getByRole("button", { name: "Check another room" }).filter({ visible: true }).count()) === 1);
 await tid("scan-back").click();
 await page.getByRole("button", { name: /^Kitchen, \d+ entries$/ }).filter({ visible: true }).first().click();
 await tid("index-search").waitFor({ timeout: 10000 });

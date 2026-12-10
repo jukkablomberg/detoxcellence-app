@@ -170,11 +170,7 @@ function Verdict({ r, at, delta }: { r: Result; at: number; delta: number | null
           <Text style={type.body(13, s.t.muted)}>{`Re-check ${day(at + RECHECK_DAYS * 864e5)}`}</Text>
         </View>
       </View>
-      {r.driver !== "balanced" ? (
-        <View style={{ backgroundColor: s.sunk, borderRadius: 14, padding: space.m }}>
-          <Text style={type.body(14, s.t.ink)}>{r.first}</Text>
-        </View>
-      ) : null}
+      {/* [DX-PREVIEW-OTA-CUTS] cut 1: no explaining paragraph (r.first) under the dial — the head names the room; the swaps below are the step */}
     </Card>
   );
 }
